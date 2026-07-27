@@ -262,8 +262,8 @@
       <div class="item"><span class="swatch" style="background:linear-gradient(180deg,var(--gold-bright),var(--gold));"></span>Best-in-slot that phase</div>
       <div class="item"><span class="swatch" style="background:var(--line-soft);border:1px solid var(--line);"></span>Equippable, not BiS</div>
       <div class="item"><span class="swatch" style="background:var(--bg-0);border:1px solid var(--fel);"></span>Current phase</div>
-      <div class="item"><span class="swatch" style="background:rgba(143,220,63,0.16);border:1px solid var(--fel);"></span>Tier S — longest-held BiS</div>
-      <div class="item"><span class="swatch" style="background:rgba(138,107,219,0.16);border:1px solid var(--arcane);"></span>Tier B — short-lived, still worth it</div>
+      <div class="item"><span class="swatch" style="background:rgba(143,220,63,0.16);border:1px solid var(--fel);"></span>Tier S — still BiS in Sunwell Plateau</div>
+      <div class="item"><span class="swatch" style="background:rgba(138,107,219,0.16);border:1px solid var(--arcane);"></span>Tier B — replaced after Black Temple</div>
     </div>
 
     <div id="slotsGrid" class="slots-grid"></div>
@@ -400,19 +400,25 @@ function buildSlotData(list){
   });
 
   const bySlot = {};
+  const TIER_BY_LAST_PHASE = { SWP:'S', ZA:'A', T6:'B', T5:'C', T4:'C' };
   Object.values(merged).forEach(m => {
     const bisPhases = PHASES.filter(p => m.bis[p]);
     m.bisPhases = bisPhases;
     if (bisPhases.length > 0){
       const firstIdx = PHASES.indexOf(bisPhases[0]);
-      const lastIdx = PHASES.indexOf(bisPhases[bisPhases.length-1]);
+      const lastPhase = bisPhases[bisPhases.length - 1];
+      const lastIdx = PHASES.indexOf(lastPhase);
       m.span = lastIdx - firstIdx + 1;
-      m.tier = m.span >= 4 ? 'S' : m.span === 3 ? 'A' : m.span === 2 ? 'B' : 'C';
-      m.score = m.span*100 + bisPhases.length*20 + (m.value||0)*0.1;
+      m.lastPhase = lastPhase;
+      m.tier = TIER_BY_LAST_PHASE[lastPhase];
+      // Primary sort key: how recent the last BiS phase is (reaching SWP beats reaching ZA, beats T6, etc).
+      // Secondary key: span — among items that are (or were) BiS through the same phase, the one that's
+      // been BiS longer ranks higher. Tertiary: raw BiS-phase count, then value as a final tie-break.
+      m.score = lastIdx*1000 + m.span*100 + bisPhases.length*20 + (m.value||0)*0.1;
       m.isFiller = false;
     } else {
       const presentCount = PHASES.filter(p => m.present[p]).length;
-      m.span = 0; m.tier = 'Filler';
+      m.span = 0; m.tier = 'Filler'; m.lastPhase = null;
       m.score = presentCount*1 + (m.value||0)*0.01;
       m.isFiller = true;
     }
@@ -428,7 +434,8 @@ function tierLabel(item){
   const map = {S:'Tier S', A:'Tier A', B:'Tier B', C:'Tier C', Filler:'Filler'};
   const label = map[item.tier] || item.tier;
   if (item.tier === 'Filler') return label;
-  return `${label} · ${n} phase${n===1?'':'s'}`;
+  const phasePart = item.lastPhase ? `through ${item.lastPhase}` : `${n} phase${n===1?'':'s'}`;
+  return `${label} · ${phasePart}`;
 }
 
 const RAID_GROUP_ORDER = ['Karazhan',"Gruul's Lair","Magtheridon's Lair",'Serpentshrine Cavern','Tempest Keep','Hyjal Summit','Black Temple',"Zul'Aman",'Sunwell Plateau','Heroic Dungeons','World Bosses','PvP','Reputation','Vendor (Badges/Marks)','Professions (Crafted)','Quest Rewards','Legacy Raids (Classic)','World Drop / Other'];
@@ -558,7 +565,7 @@ async function buildMasterList(){
         const key = slot + '|' + item.name;
         if (!itemMap[key]) itemMap[key] = { name: item.name, slot, source: item.source, entries: [] };
         itemMap[key].entries.push({
-          specId: specMeta.id, label: specMeta.label, tier: item.tier, span: item.span, score: item.score
+          specId: specMeta.id, label: specMeta.label, tier: item.tier, span: item.span, lastPhase: item.lastPhase, score: item.score
         });
       });
     });
@@ -611,7 +618,7 @@ function renderMasterTable(){
     const rowsHtml = items.map(r => {
       const others = r.entries.slice(1);
       const chips = others.length
-        ? `<div class="chips">${others.map(o => `<span class="chip">${o.label} (${tierLabel({tier:o.tier, span:o.span})})</span>`).join('')}</div>`
+        ? `<div class="chips">${others.map(o => `<span class="chip">${o.label} (${tierLabel({tier:o.tier, span:o.span, lastPhase:o.lastPhase})})</span>`).join('')}</div>`
         : `<span class="chip" style="opacity:.5;">—</span>`;
       return `
         <div class="master-row">
